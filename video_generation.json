@@ -1,0 +1,693 @@
+{
+  "name": "AI Video Ad Generator - Full Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "generate-video-ad",
+        "responseMode": "lastNode",
+        "options": {
+          "rawBody": false
+        }
+      },
+      "id": "webhook-trigger",
+      "name": "Client Form Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "video-ad-generator"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "photo_url", "name": "photo_url", "value": "={{ $json.body.photo_url }}", "type": "string" },
+            { "id": "business_name", "name": "business_name", "value": "={{ $json.body.business_name }}", "type": "string" },
+            { "id": "business_type", "name": "business_type", "value": "={{ $json.body.business_type }}", "type": "string" },
+            { "id": "target_audience", "name": "target_audience", "value": "={{ $json.body.target_audience }}", "type": "string" },
+            { "id": "video_mood", "name": "video_mood", "value": "={{ $json.body.video_mood || 'energetic and modern' }}", "type": "string" },
+            { "id": "cta_text", "name": "cta_text", "value": "={{ $json.body.cta_text || 'Visit us today!' }}", "type": "string" },
+            { "id": "language", "name": "language", "value": "={{ $json.body.language || 'Hindi' }}", "type": "string" },
+            { "id": "logo_url", "name": "logo_url", "value": "={{ $json.body.logo_url || '' }}", "type": "string" },
+            { "id": "brand_colors", "name": "brand_colors", "value": "={{ $json.body.brand_colors || '#FF6B35,#FFFFFF' }}", "type": "string" },
+            { "id": "video_context", "name": "video_context", "value": "={{ $json.body.video_context || '' }}", "type": "string" },
+            { "id": "jingle_style", "name": "jingle_style", "value": "={{ $json.body.jingle_style || 'upbeat Bollywood pop' }}", "type": "string" },
+            { "id": "instagram_token", "name": "instagram_token", "value": "={{ $json.body.instagram_token || '' }}", "type": "string" },
+            { "id": "instagram_user_id", "name": "instagram_user_id", "value": "={{ $json.body.instagram_user_id || '' }}", "type": "string" }
+          ]
+        }
+      },
+      "id": "set-input-data",
+      "name": "Organize Input Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o\",\n  \"max_tokens\": 1500,\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an expert visual analyst for advertising. Analyze the uploaded product/service photo and return a structured JSON response. Do NOT wrap in markdown code blocks. Return ONLY raw JSON.\\n\\nReturn this exact JSON structure:\\n{\\n  \\\"product_type\\\": \\\"what the product/service is\\\",\\n  \\\"visual_elements\\\": \\\"key visual features, colors, textures, setting\\\",\\n  \\\"mood\\\": \\\"the emotional tone of the image\\\",\\n  \\\"subject_description\\\": \\\"detailed description of the main subject\\\",\\n  \\\"setting_description\\\": \\\"background, environment, lighting\\\",\\n  \\\"suggested_camera_angles\\\": [\\\"angle1\\\", \\\"angle2\\\", \\\"angle3\\\"],\\n  \\\"color_palette\\\": [\\\"#hex1\\\", \\\"#hex2\\\", \\\"#hex3\\\"],\\n  \\\"ad_hooks\\\": [\\\"hook idea 1\\\", \\\"hook idea 2\\\", \\\"hook idea 3\\\"]\\n}\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": [\n        {\n          \"type\": \"image_url\",\n          \"image_url\": { \"url\": \"{{ $json.photo_url }}\" }\n        },\n        {\n          \"type\": \"text\",\n          \"text\": \"Analyze this image for a {{ $json.business_type }} business called '{{ $json.business_name }}'. The target audience is: {{ $json.target_audience }}. Additional context: {{ $json.video_context }}\"\n        }\n      ]\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "image-analysis",
+      "name": "GPT-4o Image Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300],
+      "credentials": {
+        "openAiApi": { "id": "REPLACE_WITH_YOUR_OPENAI_CREDENTIAL_ID", "name": "OpenAI API" }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "image_analysis",
+              "name": "image_analysis",
+              "value": "={{ JSON.parse($json.choices[0].message.content) }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": { "dotNotation": true }
+      },
+      "id": "parse-image-analysis",
+      "name": "Parse Image Analysis",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o\",\n  \"max_tokens\": 3000,\n  \"temperature\": 0.8,\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an elite Indian advertising creative director who specializes in short-form video ads for Instagram Reels. You understand Indian consumer psychology, regional culture, and what makes ads memorable in India — catchy jingles, emotional storytelling, humor, and strong CTAs.\\n\\nYou will receive an image analysis and business context. Generate a complete 30-second video ad script.\\n\\nReturn ONLY raw JSON (no markdown, no code blocks):\\n{\\n  \\\"ad_concept\\\": \\\"one-line concept/theme\\\",\\n  \\\"hook\\\": \\\"the first 3 seconds — must stop the scroll\\\",\\n  \\\"scenes\\\": [\\n    {\\n      \\\"scene_number\\\": 1,\\n      \\\"duration_seconds\\\": 5,\\n      \\\"visual_description\\\": \\\"what the viewer sees — be specific about camera angle, movement, subject action\\\",\\n      \\\"image_to_video_prompt\\\": \\\"the exact prompt to send to Kling/Runway for this scene — include camera motion, lighting, style directives\\\",\\n      \\\"text_overlay\\\": \\\"any text shown on screen\\\",\\n      \\\"voiceover_text\\\": \\\"what the narrator says in this scene\\\",\\n      \\\"transition\\\": \\\"cut/fade/zoom/swipe to next scene\\\"\\n    }\\n  ],\\n  \\\"voiceover_full_script\\\": \\\"complete voiceover script in the requested language\\\",\\n  \\\"voiceover_language\\\": \\\"language code\\\",\\n  \\\"voiceover_tone\\\": \\\"energetic/warm/dramatic/playful\\\",\\n  \\\"jingle_prompt\\\": \\\"detailed prompt for Suno AI to generate background music — include tempo, genre, instruments, mood, any catchy phrase to repeat\\\",\\n  \\\"caption\\\": \\\"Instagram caption with emojis and hashtags\\\",\\n  \\\"cta_text\\\": \\\"final call to action text overlay\\\"\\n}\\n\\nRules:\\n- Scene 1 (0-5s): HOOK — must grab attention instantly. Use bold visuals, a surprising angle, or a relatable pain point.\\n- Scene 2 (5-12s): SHOWCASE — show the product/service in action. Highlight the USP.\\n- Scene 3 (12-20s): STORY/EMOTION — connect emotionally. Show transformation, happy customers, or the 'after' state.\\n- Scene 4 (20-25s): SOCIAL PROOF or OFFER — testimonial snippet, discount, or trust signal.\\n- Scene 5 (25-30s): CTA — clear, urgent, memorable. Logo + contact info.\\n- Total scenes: 4-6, totaling exactly 30 seconds.\\n- image_to_video_prompt must reference the original product photo as the base image.\\n- Keep voiceover in the client's requested language.\\n- The jingle_prompt should describe a catchy, hummable tune specific to the business.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Generate the complete video ad script.\\n\\nIMAGE ANALYSIS:\\n{{ JSON.stringify($node['Parse Image Analysis'].json.image_analysis) }}\\n\\nBUSINESS DETAILS:\\n- Name: {{ $node['Organize Input Data'].json.business_name }}\\n- Type: {{ $node['Organize Input Data'].json.business_type }}\\n- Target Audience: {{ $node['Organize Input Data'].json.target_audience }}\\n- Video Mood: {{ $node['Organize Input Data'].json.video_mood }}\\n- CTA: {{ $node['Organize Input Data'].json.cta_text }}\\n- Language: {{ $node['Organize Input Data'].json.language }}\\n- Video Context/Idea: {{ $node['Organize Input Data'].json.video_context }}\\n- Jingle Style Preference: {{ $node['Organize Input Data'].json.jingle_style }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "script-generation",
+      "name": "Generate Video Script",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 300],
+      "credentials": {
+        "openAiApi": { "id": "REPLACE_WITH_YOUR_OPENAI_CREDENTIAL_ID", "name": "OpenAI API" }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "script",
+              "name": "script",
+              "value": "={{ JSON.parse($json.choices[0].message.content) }}",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "id": "parse-script",
+      "name": "Parse Script",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://queue.fal.run/fal-ai/kling-video/v2/master/image-to-video",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Key REPLACE_WITH_FAL_AI_KEY" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"prompt\": \"{{ $json.script.scenes[0].image_to_video_prompt }}\",\n  \"image_url\": \"{{ $node['Organize Input Data'].json.photo_url }}\",\n  \"duration\": \"5\",\n  \"aspect_ratio\": \"9:16\",\n  \"negative_prompt\": \"blurry, distorted, low quality, watermark, text artifacts, morphing, unnatural movement, extra limbs, deformed hands\"\n}",
+        "options": {}
+      },
+      "id": "kling-scene1",
+      "name": "Kling - Generate Scene 1 (Hook)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1560, 160]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://queue.fal.run/fal-ai/kling-video/v2/master/image-to-video",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Key REPLACE_WITH_FAL_AI_KEY" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"prompt\": \"{{ $json.script.scenes[1].image_to_video_prompt }}\",\n  \"image_url\": \"{{ $node['Organize Input Data'].json.photo_url }}\",\n  \"duration\": \"5\",\n  \"aspect_ratio\": \"9:16\",\n  \"negative_prompt\": \"blurry, distorted, low quality, watermark, text artifacts, morphing, unnatural movement, extra limbs, deformed hands\"\n}",
+        "options": {}
+      },
+      "id": "kling-scene2",
+      "name": "Kling - Generate Scene 2 (Showcase)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1560, 340]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://queue.fal.run/fal-ai/kling-video/v2/master/image-to-video",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Key REPLACE_WITH_FAL_AI_KEY" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"prompt\": \"{{ $json.script.scenes[2].image_to_video_prompt }}\",\n  \"image_url\": \"{{ $node['Organize Input Data'].json.photo_url }}\",\n  \"duration\": \"5\",\n  \"aspect_ratio\": \"9:16\",\n  \"negative_prompt\": \"blurry, distorted, low quality, watermark, text artifacts, morphing, unnatural movement, extra limbs, deformed hands\"\n}",
+        "options": {}
+      },
+      "id": "kling-scene3",
+      "name": "Kling - Generate Scene 3 (Story)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1560, 520]
+    },
+    {
+      "parameters": {
+        "amount": 120,
+        "unit": "seconds"
+      },
+      "id": "wait-for-kling",
+      "name": "Wait for Kling Renders",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1780, 340]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://queue.fal.run/fal-ai/kling-video/requests/{{ $node['Kling - Generate Scene 1 (Hook)'].json.request_id }}/status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Key REPLACE_WITH_FAL_AI_KEY" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "check-scene1-status",
+      "name": "Check Scene 1 Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2000, 160]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://queue.fal.run/fal-ai/kling-video/requests/{{ $node['Kling - Generate Scene 2 (Showcase)'].json.request_id }}/status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Key REPLACE_WITH_FAL_AI_KEY" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "check-scene2-status",
+      "name": "Check Scene 2 Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2000, 340]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://queue.fal.run/fal-ai/kling-video/requests/{{ $node['Kling - Generate Scene 3 (Story)'].json.request_id }}/status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Key REPLACE_WITH_FAL_AI_KEY" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "check-scene3-status",
+      "name": "Check Scene 3 Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2000, 520]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "scene1_url",
+              "name": "scene1_url",
+              "value": "={{ $node['Check Scene 1 Status'].json.response?.video?.url || $node['Check Scene 1 Status'].json.video?.url || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "scene2_url",
+              "name": "scene2_url",
+              "value": "={{ $node['Check Scene 2 Status'].json.response?.video?.url || $node['Check Scene 2 Status'].json.video?.url || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "scene3_url",
+              "name": "scene3_url",
+              "value": "={{ $node['Check Scene 3 Status'].json.response?.video?.url || $node['Check Scene 3 Status'].json.video?.url || '' }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "collect-video-urls",
+      "name": "Collect Video URLs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2220, 340]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/text-to-speech/REPLACE_WITH_VOICE_ID",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "xi-api-key", "value": "REPLACE_WITH_ELEVENLABS_KEY" },
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "Accept", "value": "audio/mpeg" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"{{ $node['Parse Script'].json.script.voiceover_full_script }}\",\n  \"model_id\": \"eleven_multilingual_v2\",\n  \"voice_settings\": {\n    \"stability\": 0.6,\n    \"similarity_boost\": 0.8,\n    \"style\": 0.4,\n    \"use_speaker_boost\": true\n  }\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "voiceover_audio"
+            }
+          }
+        }
+      },
+      "id": "elevenlabs-voiceover",
+      "name": "ElevenLabs - Generate Voiceover",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2220, 600]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://studio-api.suno.ai/api/external/generate/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer REPLACE_WITH_SUNO_API_KEY" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"topic\": \"{{ $node['Parse Script'].json.script.jingle_prompt }}\",\n  \"tags\": \"{{ $node['Organize Input Data'].json.jingle_style }}, 30 seconds, catchy hook, Indian commercial\",\n  \"make_instrumental\": false\n}",
+        "options": {}
+      },
+      "id": "suno-jingle",
+      "name": "Suno AI - Generate Jingle",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2220, 800]
+    },
+    {
+      "parameters": {
+        "amount": 60,
+        "unit": "seconds"
+      },
+      "id": "wait-for-audio",
+      "name": "Wait for Audio Generation",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [2440, 700]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.creatomate.com/v1/renders",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer REPLACE_WITH_CREATOMATE_KEY" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"template_id\": \"REPLACE_WITH_CREATOMATE_TEMPLATE_ID\",\n  \"modifications\": {\n    \"Scene-1-Video\": \"{{ $node['Collect Video URLs'].json.scene1_url }}\",\n    \"Scene-2-Video\": \"{{ $node['Collect Video URLs'].json.scene2_url }}\",\n    \"Scene-3-Video\": \"{{ $node['Collect Video URLs'].json.scene3_url }}\",\n    \"Voiceover-Audio\": \"{{ $node['Upload Voiceover to Storage'].json.voiceover_public_url }}\",\n    \"BGM-Audio\": \"{{ $node['Wait for Audio Generation'].json.audio_url || '' }}\",\n    \"Logo-Image\": \"{{ $node['Organize Input Data'].json.logo_url }}\",\n    \"Hook-Text\": \"{{ $node['Parse Script'].json.script.hook }}\",\n    \"CTA-Text\": \"{{ $node['Parse Script'].json.script.cta_text }}\",\n    \"Business-Name\": \"{{ $node['Organize Input Data'].json.business_name }}\",\n    \"Brand-Color\": \"{{ $node['Organize Input Data'].json.brand_colors.split(',')[0] }}\"\n  },\n  \"output_format\": \"mp4\",\n  \"width\": 1080,\n  \"height\": 1920,\n  \"frame_rate\": 30\n}",
+        "options": {}
+      },
+      "id": "creatomate-render",
+      "name": "Creatomate - Assemble Final Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2660, 500]
+    },
+    {
+      "parameters": {
+        "amount": 90,
+        "unit": "seconds"
+      },
+      "id": "wait-for-render",
+      "name": "Wait for Final Render",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [2880, 500]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.creatomate.com/v1/renders/{{ $node['Creatomate - Assemble Final Video'].json[0].id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer REPLACE_WITH_CREATOMATE_KEY" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "check-render-status",
+      "name": "Check Render Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3100, 500]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "render-check",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "succeeded",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "render-complete-check",
+      "name": "Render Complete?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [3320, 500]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "final_video_url",
+              "name": "final_video_url",
+              "value": "={{ $json.url }}",
+              "type": "string"
+            },
+            {
+              "id": "caption",
+              "name": "caption",
+              "value": "={{ $node['Parse Script'].json.script.caption }}",
+              "type": "string"
+            },
+            {
+              "id": "business_name",
+              "name": "business_name",
+              "value": "={{ $node['Organize Input Data'].json.business_name }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "prepare-publish-data",
+      "name": "Prepare Publish Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [3540, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "has-ig-token",
+              "leftValue": "={{ $node['Organize Input Data'].json.instagram_token }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEquals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "instagram-check",
+      "name": "Instagram Connected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [3760, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/{{ $node['Organize Input Data'].json.instagram_user_id }}/media",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"media_type\": \"REELS\",\n  \"video_url\": \"{{ $json.final_video_url }}\",\n  \"caption\": \"{{ $json.caption }}\",\n  \"share_to_feed\": true,\n  \"access_token\": \"{{ $node['Organize Input Data'].json.instagram_token }}\"\n}",
+        "options": {}
+      },
+      "id": "instagram-create-container",
+      "name": "Instagram - Create Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3980, 300]
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "id": "wait-ig-processing",
+      "name": "Wait for IG Processing",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [4200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/{{ $node['Organize Input Data'].json.instagram_user_id }}/media_publish",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"creation_id\": \"{{ $node['Instagram - Create Media Container'].json.id }}\",\n  \"access_token\": \"{{ $node['Organize Input Data'].json.instagram_token }}\"\n}",
+        "options": {}
+      },
+      "id": "instagram-publish",
+      "name": "Instagram - Publish Reel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [4420, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"success\",\n  \"message\": \"Video ad generated and published to Instagram!\",\n  \"video_url\": \"{{ $node['Prepare Publish Data'].json.final_video_url }}\",\n  \"instagram_post_id\": \"{{ $json.id }}\",\n  \"caption\": \"{{ $node['Prepare Publish Data'].json.caption }}\",\n  \"business\": \"{{ $node['Prepare Publish Data'].json.business_name }}\"\n}",
+        "options": {}
+      },
+      "id": "respond-ig-success",
+      "name": "Respond - IG Published",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [4640, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"success\",\n  \"message\": \"Video ad generated! Download link below.\",\n  \"video_url\": \"{{ $node['Prepare Publish Data'].json.final_video_url }}\",\n  \"caption\": \"{{ $node['Prepare Publish Data'].json.caption }}\",\n  \"business\": \"{{ $node['Prepare Publish Data'].json.business_name }}\",\n  \"note\": \"Connect your Instagram Business account to enable auto-posting.\"\n}",
+        "options": {}
+      },
+      "id": "respond-download-only",
+      "name": "Respond - Download Link",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [3980, 520]
+    },
+    {
+      "parameters": {
+        "amount": 60,
+        "unit": "seconds",
+        "resume": "timeInterval"
+      },
+      "id": "retry-wait",
+      "name": "Retry Wait (60s)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [3320, 680]
+    }
+  ],
+  "connections": {
+    "Client Form Webhook": {
+      "main": [[ { "node": "Organize Input Data", "type": "main", "index": 0 } ]]
+    },
+    "Organize Input Data": {
+      "main": [[ { "node": "GPT-4o Image Analysis", "type": "main", "index": 0 } ]]
+    },
+    "GPT-4o Image Analysis": {
+      "main": [[ { "node": "Parse Image Analysis", "type": "main", "index": 0 } ]]
+    },
+    "Parse Image Analysis": {
+      "main": [[ { "node": "Generate Video Script", "type": "main", "index": 0 } ]]
+    },
+    "Generate Video Script": {
+      "main": [[ { "node": "Parse Script", "type": "main", "index": 0 } ]]
+    },
+    "Parse Script": {
+      "main": [
+        [
+          { "node": "Kling - Generate Scene 1 (Hook)", "type": "main", "index": 0 },
+          { "node": "Kling - Generate Scene 2 (Showcase)", "type": "main", "index": 0 },
+          { "node": "Kling - Generate Scene 3 (Story)", "type": "main", "index": 0 },
+          { "node": "ElevenLabs - Generate Voiceover", "type": "main", "index": 0 },
+          { "node": "Suno AI - Generate Jingle", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Kling - Generate Scene 1 (Hook)": {
+      "main": [[ { "node": "Wait for Kling Renders", "type": "main", "index": 0 } ]]
+    },
+    "Kling - Generate Scene 2 (Showcase)": {
+      "main": [[ { "node": "Wait for Kling Renders", "type": "main", "index": 0 } ]]
+    },
+    "Kling - Generate Scene 3 (Story)": {
+      "main": [[ { "node": "Wait for Kling Renders", "type": "main", "index": 0 } ]]
+    },
+    "Wait for Kling Renders": {
+      "main": [
+        [
+          { "node": "Check Scene 1 Status", "type": "main", "index": 0 },
+          { "node": "Check Scene 2 Status", "type": "main", "index": 0 },
+          { "node": "Check Scene 3 Status", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Check Scene 1 Status": {
+      "main": [[ { "node": "Collect Video URLs", "type": "main", "index": 0 } ]]
+    },
+    "Check Scene 2 Status": {
+      "main": [[ { "node": "Collect Video URLs", "type": "main", "index": 0 } ]]
+    },
+    "Check Scene 3 Status": {
+      "main": [[ { "node": "Collect Video URLs", "type": "main", "index": 0 } ]]
+    },
+    "ElevenLabs - Generate Voiceover": {
+      "main": [[ { "node": "Wait for Audio Generation", "type": "main", "index": 0 } ]]
+    },
+    "Suno AI - Generate Jingle": {
+      "main": [[ { "node": "Wait for Audio Generation", "type": "main", "index": 0 } ]]
+    },
+    "Collect Video URLs": {
+      "main": [[ { "node": "Creatomate - Assemble Final Video", "type": "main", "index": 0 } ]]
+    },
+    "Wait for Audio Generation": {
+      "main": [[ { "node": "Creatomate - Assemble Final Video", "type": "main", "index": 0 } ]]
+    },
+    "Creatomate - Assemble Final Video": {
+      "main": [[ { "node": "Wait for Final Render", "type": "main", "index": 0 } ]]
+    },
+    "Wait for Final Render": {
+      "main": [[ { "node": "Check Render Status", "type": "main", "index": 0 } ]]
+    },
+    "Check Render Status": {
+      "main": [[ { "node": "Render Complete?", "type": "main", "index": 0 } ]]
+    },
+    "Render Complete?": {
+      "main": [
+        [ { "node": "Prepare Publish Data", "type": "main", "index": 0 } ],
+        [ { "node": "Retry Wait (60s)", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Retry Wait (60s)": {
+      "main": [[ { "node": "Check Render Status", "type": "main", "index": 0 } ]]
+    },
+    "Prepare Publish Data": {
+      "main": [[ { "node": "Instagram Connected?", "type": "main", "index": 0 } ]]
+    },
+    "Instagram Connected?": {
+      "main": [
+        [ { "node": "Instagram - Create Media Container", "type": "main", "index": 0 } ],
+        [ { "node": "Respond - Download Link", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Instagram - Create Media Container": {
+      "main": [[ { "node": "Wait for IG Processing", "type": "main", "index": 0 } ]]
+    },
+    "Wait for IG Processing": {
+      "main": [[ { "node": "Instagram - Publish Reel", "type": "main", "index": 0 } ]]
+    },
+    "Instagram - Publish Reel": {
+      "main": [[ { "node": "Respond - IG Published", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": ""
+  },
+  "staticData": null,
+  "tags": [
+    { "name": "ai-video", "id": "1" },
+    { "name": "production", "id": "2" },
+    { "name": "instagram", "id": "3" }
+  ],
+  "triggerCount": 1
+}

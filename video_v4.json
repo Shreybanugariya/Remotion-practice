@@ -1,0 +1,362 @@
+{
+  "name": "AI Video Ad Bot — Multi-Image Input (Webhook)",
+  "nodes": [
+    {
+      "id": "webhook-trigger",
+      "name": "Webhook: Receive Request",
+      "type": "n8n-nodes-base.webhook",
+      "position": [200, 300],
+      "parameters": {
+        "path": "generate-video",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "typeVersion": 2
+    },
+
+    {
+      "id": "validate-input",
+      "name": "Validate & Extract Input",
+      "type": "n8n-nodes-base.code",
+      "position": [440, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body;\n\nconst imageUrls = body.image_urls;\nconst prompt    = body.prompt;\nconst model     = (body.model     || 'veo3').toLowerCase();\nconst ratio     = (body.aspect_ratio || '9:16');\n\n// Accept image_urls as a string (comma-separated) or array\nlet urls = [];\nif (Array.isArray(imageUrls)) {\n  urls = imageUrls.map(u => u.trim()).filter(Boolean);\n} else if (typeof imageUrls === 'string') {\n  urls = imageUrls.split(',').map(u => u.trim()).filter(Boolean);\n}\n\nif (!prompt) throw new Error('Missing required field: prompt');\nif (urls.length === 0) throw new Error('Missing required field: image_urls (provide a comma-separated string or array)');\nif (!['veo3', 'kling'].includes(model)) throw new Error('model must be \"veo3\" or \"kling\"');\nif (!['9:16', '16:9', '1:1'].includes(ratio)) throw new Error('aspect_ratio must be \"9:16\", \"16:9\", or \"1:1\"');\n\nreturn urls.map((url, index) => ({\n  json: {\n    image_url:    url,\n    image_index:  index + 1,\n    total_images: urls.length,\n    prompt,\n    aspect_ratio: ratio,\n    model\n  }\n}));"
+      },
+      "typeVersion": 2
+    },
+
+    {
+      "id": "model-switch",
+      "name": "Which Video Model?",
+      "type": "n8n-nodes-base.switch",
+      "position": [680, 300],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "VEO3",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.model }}",
+                    "rightValue": "veo3",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Kling",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.model }}",
+                    "rightValue": "kling",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra" }
+      },
+      "typeVersion": 3.2
+    },
+
+    {
+      "id": "veo3-generate",
+      "name": "VEO3: Generate Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [920, 160],
+      "parameters": {
+        "url": "https://api.kie.ai/api/v1/veo/generate",
+        "method": "POST",
+        "options": {},
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={\n  \"prompt\": {{ JSON.stringify($json.prompt) }},\n  \"model\": \"veo3_fast\",\n  \"aspectRatio\": \"{{ $json.aspect_ratio }}\",\n  \"imageUrls\": [\"{{ $json.image_url }}\"]\n}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": { "id": "REPLACE_KIE_AI", "name": "kie.ai API Key" }
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "veo3-store-meta",
+      "name": "VEO3: Store Image Meta",
+      "type": "n8n-nodes-base.set",
+      "position": [1140, 160],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            { "id": "task_id",     "name": "task_id",     "type": "string", "value": "={{ $json.data.taskId }}" },
+            { "id": "image_url",   "name": "image_url",   "type": "string", "value": "={{ $('Which Video Model?').item.json.image_url }}" },
+            { "id": "image_index", "name": "image_index", "type": "number", "value": "={{ $('Which Video Model?').item.json.image_index }}" }
+          ]
+        }
+      },
+      "typeVersion": 3.4
+    },
+    {
+      "id": "veo3-wait",
+      "name": "Wait VEO3 (120s)",
+      "type": "n8n-nodes-base.wait",
+      "position": [1360, 160],
+      "parameters": { "amount": 120 },
+      "typeVersion": 1.1
+    },
+    {
+      "id": "veo3-get-result",
+      "name": "VEO3: Get Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1580, 160],
+      "parameters": {
+        "url": "https://api.kie.ai/api/v1/veo/record-info",
+        "options": {},
+        "sendQuery": true,
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "queryParameters": {
+          "parameters": [
+            { "name": "taskId", "value": "={{ $('VEO3: Store Image Meta').item.json.task_id }}" }
+          ]
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": { "id": "REPLACE_KIE_AI", "name": "kie.ai API Key" }
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "veo3-extract-url",
+      "name": "Extract VEO3 Video URL",
+      "type": "n8n-nodes-base.set",
+      "position": [1800, 160],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            { "id": "video_url",   "name": "video_url",   "type": "string", "value": "={{ $json.data.response.resultUrls[0] }}" },
+            { "id": "model_used",  "name": "model_used",  "type": "string", "value": "veo3" },
+            { "id": "image_url",   "name": "image_url",   "type": "string", "value": "={{ $('VEO3: Store Image Meta').item.json.image_url }}" },
+            { "id": "image_index", "name": "image_index", "type": "number", "value": "={{ $('VEO3: Store Image Meta').item.json.image_index }}" }
+          ]
+        }
+      },
+      "typeVersion": 3.4
+    },
+
+    {
+      "id": "kling-generate",
+      "name": "Kling: Generate Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [920, 440],
+      "parameters": {
+        "url": "https://queue.fal.run/fal-ai/kling-video/v2/master/image-to-video",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Key REPLACE_WITH_FAL_AI_KEY" },
+            { "name": "Content-Type",  "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"prompt\": {{ JSON.stringify($json.prompt) }},\n  \"image_url\": \"{{ $json.image_url }}\",\n  \"duration\": \"10\",\n  \"aspect_ratio\": \"{{ $json.aspect_ratio }}\",\n  \"negative_prompt\": \"blurry, distorted, low quality, watermark, text, morphing, unnatural movement, extra limbs, deformed\"\n}",
+        "options": {}
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "kling-store-meta",
+      "name": "Kling: Store Image Meta",
+      "type": "n8n-nodes-base.set",
+      "position": [1140, 440],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            { "id": "request_id",  "name": "request_id",  "type": "string", "value": "={{ $json.request_id }}" },
+            { "id": "image_url",   "name": "image_url",   "type": "string", "value": "={{ $('Which Video Model?').item.json.image_url }}" },
+            { "id": "image_index", "name": "image_index", "type": "number", "value": "={{ $('Which Video Model?').item.json.image_index }}" }
+          ]
+        }
+      },
+      "typeVersion": 3.4
+    },
+    {
+      "id": "kling-wait",
+      "name": "Wait Kling (120s)",
+      "type": "n8n-nodes-base.wait",
+      "position": [1360, 440],
+      "parameters": { "amount": 120 },
+      "typeVersion": 1.1
+    },
+    {
+      "id": "kling-poll",
+      "name": "Kling: Check Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1580, 440],
+      "parameters": {
+        "url": "=https://queue.fal.run/fal-ai/kling-video/requests/{{ $('Kling: Store Image Meta').item.json.request_id }}/status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Key REPLACE_WITH_FAL_AI_KEY" }
+          ]
+        },
+        "options": {}
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "kling-extract-url",
+      "name": "Extract Kling Video URL",
+      "type": "n8n-nodes-base.set",
+      "position": [1800, 440],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            { "id": "video_url",   "name": "video_url",   "type": "string", "value": "={{ $json.response?.video?.url || $json.video?.url || '' }}" },
+            { "id": "model_used",  "name": "model_used",  "type": "string", "value": "kling" },
+            { "id": "image_url",   "name": "image_url",   "type": "string", "value": "={{ $('Kling: Store Image Meta').item.json.image_url }}" },
+            { "id": "image_index", "name": "image_index", "type": "number", "value": "={{ $('Kling: Store Image Meta').item.json.image_index }}" }
+          ]
+        }
+      },
+      "typeVersion": 3.4
+    },
+
+    {
+      "id": "merge-video-result",
+      "name": "Merge Video Result",
+      "type": "n8n-nodes-base.merge",
+      "position": [2020, 300],
+      "parameters": {
+        "mode": "chooseBranch",
+        "numberInputs": 2
+      },
+      "typeVersion": 3.2
+    },
+
+    {
+      "id": "aggregate-results",
+      "name": "Aggregate All Video Links",
+      "type": "n8n-nodes-base.aggregate",
+      "position": [2240, 300],
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {
+          "destinationFieldName": "videos",
+          "keepMissing": false
+        }
+      },
+      "typeVersion": 1
+    },
+
+    {
+      "id": "format-final-response",
+      "name": "Format Final Response",
+      "type": "n8n-nodes-base.code",
+      "position": [2460, 300],
+      "parameters": {
+        "jsCode": "const videos = $input.first().json.videos;\n\nconst results = videos\n  .map(v => ({\n    image_index:      v.image_index,\n    source_image_url: v.image_url,\n    model_used:       v.model_used,\n    video_url:        v.video_url,\n    download_link:    v.video_url\n  }))\n  .sort((a, b) => a.image_index - b.image_index);\n\nreturn {\n  json: {\n    status:       'success',\n    total_videos: results.length,\n    videos:       results\n  }\n};"
+      },
+      "typeVersion": 2
+    },
+
+    {
+      "id": "respond-with-links",
+      "name": "Respond: Return All Download Links",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [2680, 300],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              { "name": "Content-Type", "value": "application/json" }
+            ]
+          }
+        }
+      },
+      "typeVersion": 1.1
+    }
+  ],
+
+  "connections": {
+    "Webhook: Receive Request": {
+      "main": [[ { "node": "Validate & Extract Input", "type": "main", "index": 0 } ]]
+    },
+    "Validate & Extract Input": {
+      "main": [[ { "node": "Which Video Model?", "type": "main", "index": 0 } ]]
+    },
+    "Which Video Model?": {
+      "main": [
+        [ { "node": "VEO3: Generate Video",  "type": "main", "index": 0 } ],
+        [ { "node": "Kling: Generate Video", "type": "main", "index": 0 } ]
+      ]
+    },
+    "VEO3: Generate Video": {
+      "main": [[ { "node": "VEO3: Store Image Meta", "type": "main", "index": 0 } ]]
+    },
+    "VEO3: Store Image Meta": {
+      "main": [[ { "node": "Wait VEO3 (120s)", "type": "main", "index": 0 } ]]
+    },
+    "Wait VEO3 (120s)": {
+      "main": [[ { "node": "VEO3: Get Result", "type": "main", "index": 0 } ]]
+    },
+    "VEO3: Get Result": {
+      "main": [[ { "node": "Extract VEO3 Video URL", "type": "main", "index": 0 } ]]
+    },
+    "Extract VEO3 Video URL": {
+      "main": [[ { "node": "Merge Video Result", "type": "main", "index": 0 } ]]
+    },
+    "Kling: Generate Video": {
+      "main": [[ { "node": "Kling: Store Image Meta", "type": "main", "index": 0 } ]]
+    },
+    "Kling: Store Image Meta": {
+      "main": [[ { "node": "Wait Kling (120s)", "type": "main", "index": 0 } ]]
+    },
+    "Wait Kling (120s)": {
+      "main": [[ { "node": "Kling: Check Status", "type": "main", "index": 0 } ]]
+    },
+    "Kling: Check Status": {
+      "main": [[ { "node": "Extract Kling Video URL", "type": "main", "index": 0 } ]]
+    },
+    "Extract Kling Video URL": {
+      "main": [[ { "node": "Merge Video Result", "type": "main", "index": 1 } ]]
+    },
+    "Merge Video Result": {
+      "main": [[ { "node": "Aggregate All Video Links", "type": "main", "index": 0 } ]]
+    },
+    "Aggregate All Video Links": {
+      "main": [[ { "node": "Format Final Response", "type": "main", "index": 0 } ]]
+    },
+    "Format Final Response": {
+      "main": [[ { "node": "Respond: Return All Download Links", "type": "main", "index": 0 } ]]
+    }
+  },
+
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": [
+    { "name": "ai-video", "id": "1" },
+    { "name": "multi-image", "id": "2" },
+    { "name": "webhook", "id": "3" }
+  ],
+  "triggerCount": 1
+}
